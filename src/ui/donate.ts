@@ -20,10 +20,10 @@ const host = (url: string) => {
   }
 };
 
-/** Small pill for event cards. */
+/** Small green link for event cards (kept out of the button row). */
 export function donatePill(e: CivicEvent): HTMLElement | null {
   const d = donateFor(e);
-  return d ? h('a', { class: 'pill ghost donate', href: d.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Donate to ${d.to} (opens ${host(d.url)})` }, '💚 Donate') : null;
+  return d ? h('a', { class: 'donate-link', href: d.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Donate to ${d.to} (opens ${host(d.url)})` }, '💚 Donate') : null;
 }
 
 /** Full panel for the event page. */

@@ -124,10 +124,11 @@ function card(e: CivicEvent, day: string) {
       h('h3', {}, h('a', { href: `#/e/${e.id}` }, e.title)),
       h('p', { class: 'meta' }, `${formatDay(day)}${e.time ? ' · ' + formatTime(e.time) : ''}`),
       h('p', { class: 'meta' }, '📍 ', e.location),
-      h('div', { class: 'row' },
+      donatePill(e),
+      // Always the same two buttons, so they line up across cards (Donate sits above).
+      h('div', { class: 'row card-actions' },
         h('button', { class: `pill ${isGoing ? 'on' : 'hot'}`, onclick: () => toggleGoing(e.id) }, isGoing ? '✅ I’m going' : '🙋 I’m going'),
         h('a', { class: 'pill ghost', href: `#/e/${e.id}` }, 'Details'),
-        donatePill(e),
       ),
     ),
   );
