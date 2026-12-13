@@ -5,7 +5,7 @@ import { askClaude, connect, device, runtime, tavilySearch, waitFor } from './ru
 import { commentPrompt, MAX_VIEW, speakingMinutes, templateComment } from './logic/comment';
 import { daysBetween, formatDay, formatTime, sfToday } from './logic/dates';
 import { calendarUrl, upcoming, nextDay, wentTo } from './logic/events';
-import { extractPrompt, hitsFrom, liveQuery, validateLiveEvents } from './logic/live';
+import { extractPrompt, hitsFrom, liveQuery, liveStatusText, validateLiveEvents } from './logic/live';
 import { permitsFor, type Place } from './logic/permits';
 import { causeList, stringList } from './logic/saved';
 import { cleanName, cleanPhoto, cleanProfile, DISTRICTS, EMPTY_PROFILE, fillBlanks, MAX_NAME, shownName, squareCrop, type Profile } from './logic/profile';
@@ -197,7 +197,10 @@ async function findMore() {
     }
     const found = validateLiveEvents(r.text, hits, today(), allEvents());
     liveEvents = [...liveEvents, ...found];
-    liveStatus = found.length ? `Added ${found.length} new item${found.length > 1 ? 's' : ''}, marked “Found live”.` : 'No new dated events in the results.';
+    const shown = byInterests(upcoming(found, [], today()), interests).length;
+    liveStatus = liveStatusText(found.length, shown);
+  } catch {
+    liveStatus = 'Live search didn’t work just now. The list below is still up to date as of Dec 12.';
   } finally {
     liveBusy = false;
     rerender();
@@ -257,10 +260,21 @@ function commentBox(e: CivicEvent) {
       ? h('div', { class: 'draft' },
           h('pre', {}, d.text),
           h('p', { class: 'meta' }, `About ${speakingMinutes(d.text)} min spoken. Fill in the blanks, edit it so it sounds like you. Not legal advice.`),
-          h('button', { class: 'pill ghost', onclick: () => void navigator.clipboard?.writeText(d.text).then(() => { d.note = 'Copied.'; rerender(); }, () => {}) }, '📋 Copy'),
+          h('button', { class: 'pill ghost', onclick: () => void copyDraft(d) }, '📋 Copy'),
         )
       : '',
   );
+}
+
+async function copyDraft(d: { text: string; note: string }) {
+  try {
+    if (!navigator.clipboard) throw new Error('no clipboard');
+    await navigator.clipboard.writeText(d.text);
+    d.note = 'Copied.';
+  } catch {
+    d.note = 'Couldn’t copy here. Select the text above and copy it yourself.';
+  }
+  rerender();
 }
 
 async function draft(e: CivicEvent) {
@@ -400,9 +414,9 @@ function me() {
       h('h2', { class: 'sec' }, 'Clear my data'),
       confirmClear
         ? h('div', {},
-            h('p', {}, 'Remove your photo, name, district, causes and “I’m going” list from this device? This can’t be undone.'),
+            h('p', {}, 'Remove your photo, name, district, causes, “I’m going” list and any drafted comments from this device? This can’t be undone.'),
             h('div', { class: 'row' },
-              h('button', { class: 'pill hot', onclick: () => { profile = { ...EMPTY_PROFILE }; photo = ''; causes = []; interests = []; going = new Set(); confirmClear = false; save(); rerender(); } }, 'Yes, clear it'),
+              h('button', { class: 'pill hot', onclick: () => { profile = { ...EMPTY_PROFILE }; photo = ''; causes = []; interests = []; going = new Set(); drafts.clear(); Object.assign(form, { place: 'sidewalk', date: '', people: '', sound: false, equipment: false, shown: false }); confirmClear = false; save(); rerender(); } }, 'Yes, clear it'),
               h('button', { class: 'pill ghost', onclick: () => { confirmClear = false; rerender(); } }, 'Cancel'),
             ))
         : h('button', { class: 'pill ghost', onclick: () => { confirmClear = true; rerender(); } }, 'Clear my data…'),

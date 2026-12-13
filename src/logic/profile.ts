@@ -43,7 +43,10 @@ export function cleanName(s: string): string {
  */
 export function fillBlanks(text: string, p: Profile): string {
   let out = text;
-  if (p.anonymous) out = out.replace(/\bmy name is _{2,}(?: and)? *(\w)?/i, (_m, next?: string) => (next ? next.toUpperCase() : ''));
+  if (p.anonymous) {
+    // "My name is ____ and", "My name is ____, and", "My name is [Your name].", … → dropped.
+    out = out.replace(/\bmy name is (?:_{2,}|\[[^\]\n]{1,30}\])[,.;]? *(?:and +)?(\w)?/i, (_m, next?: string) => (next ? next.toUpperCase() : ''));
+  }
   else if (p.name) out = out.replace(/(name is )_{2,}/i, (_m, pre: string) => pre + p.name);
   if (p.district) out = out.replace(/(District )_{2,}/i, (_m, pre: string) => pre + String(p.district));
   return out;

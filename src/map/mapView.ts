@@ -20,6 +20,8 @@ import { sheet } from './sheet';
 const shown = new Set<Kind>(KINDS);
 let selectedId: string | null = null;
 let saved: { t: ZoomTransform; w: number; h: number } | null = null;
+/** The live map's size watcher. Each redraw replaces it, so old maps can be freed. */
+let observer: ResizeObserver | null = null;
 
 const PHONE = '(max-width: 640px)';
 
@@ -40,7 +42,9 @@ export function mapScreen(items: Upcoming[], onChange: () => void): HTMLElement 
   let hgt = 0;
   let k0 = 1; // scale that fits the whole city
   let t: ZoomTransform = zoomIdentity;
-  const zoomer: ZoomBehavior<SVGSVGElement, unknown> = zoom<SVGSVGElement, unknown>().on('zoom', (ev: D3ZoomEvent<SVGSVGElement, unknown>) => {
+  // Explicit extent from the start: d3's default reads the SVG's % size, which throws once
+  // the map has left the page (a zoom still animating when the user moves on).
+  const zoomer: ZoomBehavior<SVGSVGElement, unknown> = zoom<SVGSVGElement, unknown>().extent(() => [[0, 0], [w || SIZE, hgt || SIZE]]).on('zoom', (ev: D3ZoomEvent<SVGSVGElement, unknown>) => {
     t = ev.transform;
     saved = { t, w, h: hgt };
     draw();
@@ -64,7 +68,9 @@ export function mapScreen(items: Upcoming[], onChange: () => void): HTMLElement 
     const start = saved && saved.w === w && saved.h === hgt ? saved.t : fit();
     sel.call(zoomer.transform, start);
   }
-  new ResizeObserver(resize).observe(shell);
+  observer?.disconnect();
+  observer = new ResizeObserver(resize);
+  observer.observe(shell);
 
   // ---- drawing on every zoom frame ----
   // Busier places are drawn last, so they sit on top when pins overlap.

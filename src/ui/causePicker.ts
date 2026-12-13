@@ -2,7 +2,7 @@
  * "Your causes": chosen causes as removable chips, plus a search box with a dropdown
  * (ARIA combobox). Typing filters the list; you can also add your own cause.
  */
-import { interestFor, suggest } from '../logic/interests';
+import { interestFor, MAX_PICKS, suggest } from '../logic/interests';
 import { h, nextId } from './dom';
 
 /** Keeps focus in the search box across the app's full rerender after a pick. */
@@ -43,7 +43,7 @@ export function causePicker(chosen: string[], onChange: (ids: string[]) => void)
   }
 
   function open() {
-    const { options: found, add } = suggest(input.value, chosen);
+    const { options: found, add, full } = suggest(input.value, chosen);
     const rows = found.map((it) => ({
       id: it.id,
       text: it.place ? `📍 ${it.label}` : it.label,
@@ -64,7 +64,7 @@ export function causePicker(chosen: string[], onChange: (ids: string[]) => void)
       }, h('span', {}, r.text), r.note ? h('span', { class: 'cp-note' }, r.note) : null);
       return { id: r.id, el };
     });
-    list.replaceChildren(...(options.length ? options.map((o) => o.el) : [h('li', { class: 'cp-empty' }, 'No matches. Type at least 2 letters to add your own.')]));
+    list.replaceChildren(...(options.length ? options.map((o) => o.el) : [h('li', { class: 'cp-empty' }, full ? `You can pick up to ${MAX_PICKS}. Remove one to add another.` : 'No matches. Type at least 2 letters to add your own.')]));
     list.hidden = false;
     input.setAttribute('aria-expanded', 'true');
     setActive(input.value.trim() ? 0 : -1);

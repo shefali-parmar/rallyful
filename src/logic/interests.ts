@@ -45,6 +45,8 @@ export const INTERESTS: readonly Interest[] = [
 
 const CUSTOM = 'custom:';
 export const MAX_CUSTOM = 30;
+/** Most causes and places one person can pick. */
+export const MAX_PICKS = 30;
 const byId = new Map(INTERESTS.map((i) => [i.id, i]));
 
 /** Clean a typed cause: letters, numbers, spaces and & ' - only; lower case; capped. */
@@ -77,7 +79,7 @@ export function interestFor(id: string): Interest | null {
 /** Saved ids → clean ids. Falls back to old saved core causes the first time. */
 export function interestList(saved: unknown, oldCauses: readonly Cause[] = []): string[] {
   const ids = Array.isArray(saved) ? stringList(saved) : [...oldCauses];
-  return [...new Set(ids.map((id) => interestFor(id)?.id).filter((x): x is string => Boolean(x)))].slice(0, 30);
+  return [...new Set(ids.map((id) => interestFor(id)?.id).filter((x): x is string => Boolean(x)))].slice(0, MAX_PICKS);
 }
 
 /** Core causes behind the chosen interests (for live search and old code paths). */
@@ -121,11 +123,12 @@ export function byInterests<T extends { event: CivicEvent }>(items: T[], ids: re
 }
 
 /** Dropdown options for a query: best matches first, chosen ones left out, then "Add …". */
-export function suggest(query: string, chosen: readonly string[], max = 8): { options: Interest[]; add: string | null } {
+export function suggest(query: string, chosen: readonly string[], max = 8): { options: Interest[]; add: string | null; full: boolean } {
+  if (chosen.length >= MAX_PICKS) return { options: [], add: null, full: true };
   const q = cleanCustom(query);
   const taken = new Set(chosen);
   const free = INTERESTS.filter((i) => !taken.has(i.id));
-  if (!q) return { options: free.slice(0, max), add: null };
+  if (!q) return { options: free.slice(0, max), add: null, full: false };
   const score = (i: Interest) => {
     const label = i.label.toLowerCase().replace(/[’‘]/g, "'");
     if (label.startsWith(q)) return 0;
@@ -140,5 +143,5 @@ export function suggest(query: string, chosen: readonly string[], max = 8): { op
   const options = [...causes.slice(0, Math.max(max - places.length, 4)), ...places].slice(0, max);
   const exact =
     INTERESTS.some((i) => i.label.toLowerCase() === q) || places.some((p) => p.label.toLowerCase() === q) || taken.has(customId(q));
-  return { options, add: q.length >= 2 && !exact ? q : null };
+  return { options, add: q.length >= 2 && !exact ? q : null, full: false };
 }

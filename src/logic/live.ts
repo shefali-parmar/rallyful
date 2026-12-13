@@ -23,7 +23,33 @@ export function hitsFrom(payload: unknown): SearchHit[] {
   return results
     .filter((r): r is Record<string, unknown> => !!r && typeof r === 'object')
     .map((r) => ({ url: String(r.url ?? ''), title: String(r.title ?? '').slice(0, 200), content: String(r.content ?? '').slice(0, 1500) }))
-    .filter((r) => r.url.startsWith('https://'));
+    .filter((r) => isHttpsUrl(r.url));
+}
+
+/** A URL that parses and uses https (a bare "https://" or one with spaces does not). */
+function isHttpsUrl(s: string): boolean {
+  try {
+    const u = new URL(s);
+    return u.protocol === 'https:' && u.hostname.length > 0 && !/\s/.test(s);
+  } catch {
+    return false;
+  }
+}
+
+/** Short stable hash, so a live event keeps one id however many searches run. */
+function hash(s: string): string {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+
+/** What to tell the user after a live search: count only what the list will show. */
+export function liveStatusText(found: number, shown: number): string {
+  if (found === 0) return 'No new dated events in the results.';
+  const s = (n: number) => `${n} new item${n === 1 ? '' : 's'}`;
+  if (shown === found) return `Added ${s(found)}, marked “Found live”.`;
+  if (shown === 0) return `Found ${s(found)}, but none match your picks. Clear your causes or places to see them.`;
+  return `Added ${s(shown)}, marked “Found live”. ${found - shown} more are hidden by your picks.`;
 }
 
 export function liveQuery(causes: Cause[]): string {
@@ -63,7 +89,8 @@ export function validateLiveEvents(text: string, hits: SearchHit[], today: strin
   }
   if (!Array.isArray(raw)) return [];
   const allowed = new Set(hits.map((h) => h.url));
-  const seen = new Set(existing.map((e) => e.sourceUrl));
+  // A bundled event and a live item from the same page on the same day are the same event.
+  const seenPageDays = new Set(existing.map((e) => `${e.sourceUrl}|${e.date ?? ''}`));
   const seenTitles = new Set(existing.map((e) => `${e.title.toLowerCase()}|${e.date ?? ''}`));
   const out: CivicEvent[] = [];
   for (const item of raw.slice(0, 20)) {
@@ -80,11 +107,10 @@ export function validateLiveEvents(text: string, hits: SearchHit[], today: strin
     if (ahead < 0 || ahead > 60) continue;
     if (!sourceUrl.startsWith('https://') || !allowed.has(sourceUrl)) continue;
     const key = `${title.toLowerCase()}|${date}`;
-    if (seen.has(sourceUrl) || seenTitles.has(key)) continue;
-    seen.add(sourceUrl);
+    if (seenPageDays.has(`${sourceUrl}|${date}`) || seenTitles.has(key)) continue;
     seenTitles.add(key);
     out.push({
-      id: `live-${out.length}-${date}`,
+      id: `live-${hash(`${sourceUrl}|${key}`)}-${date}`,
       kind,
       title,
       host: 'Found by live search',
