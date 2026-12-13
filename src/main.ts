@@ -1,6 +1,6 @@
 import './style.css';
 import { EVENTS, GATHERED_ON } from './data/events';
-import { CAUSES, KIND_LABEL, type Cause, type CivicEvent } from './data/types';
+import { KIND_LABEL, type Cause, type CivicEvent } from './data/types';
 import { askClaude, connect, device, runtime, tavilySearch, waitFor } from './runtime/claude';
 import { commentPrompt, MAX_VIEW, speakingMinutes, templateComment } from './logic/comment';
 import { daysBetween, formatDay, formatTime, sfToday } from './logic/dates';
@@ -8,12 +8,26 @@ import { calendarUrl, upcoming, nextDay, wentTo } from './logic/events';
 import { extractPrompt, hitsFrom, liveQuery, validateLiveEvents } from './logic/live';
 import { permitsFor, type Place } from './logic/permits';
 import { causeList, stringList } from './logic/saved';
-import { cleanName, cleanPhoto, cleanProfile, DISTRICTS, EMPTY_PROFILE, fillBlanks, MAX_NAME, squareCrop, type Profile } from './logic/profile';
+import { cleanName, cleanPhoto, cleanProfile, DISTRICTS, EMPTY_PROFILE, fillBlanks, MAX_NAME, shownName, squareCrop, type Profile } from './logic/profile';
+import { byInterests, interestCauses, interestList } from './logic/interests';
+import { causePicker } from './ui/causePicker';
 import { clear, h } from './ui/dom';
+import { donatePanel, donatePill } from './ui/donate';
 import { mapScreen } from './map/mapView';
 
 // ---------------- State (module level, survives rerenders) ----------------
-let causes: Cause[] = causeList(device.get<unknown>('causes', []));
+// Chosen causes (catalog ids or "custom:word"). First run: start from the old 4-cause list.
+let interests: string[] = interestList(device.get<unknown>('interests', undefined), causeList(device.get<unknown>('causes', [])));
+/** Core causes behind `interests`, for live search. */
+let causes: Cause[] = interestCauses(interests);
+function setInterests(ids: string[]) {
+  interests = interestList(ids);
+  causes = interestCauses(interests);
+  save();
+  rerender();
+}
+/** Upcoming events for the chosen causes (all when none are chosen). */
+const forMe = () => byInterests(upcoming(allEvents(), [], today()), interests);
 let going = new Set<string>(stringList(device.get<unknown>('going', [])));
 let profile: Profile = cleanProfile(device.get<unknown>('profile', null));
 let confirmClear = false;
@@ -41,7 +55,7 @@ function rerender() {
   if (m) screen = detail(m[1]);
   else if (hash === '#/start') screen = start();
   else if (hash === '#/me') screen = me();
-  else if (hash === '#/map') screen = h('main', { class: 'wrap' }, mapScreen(upcoming(allEvents(), causes, today()), rerender));
+  else if (hash === '#/map') screen = h('main', { class: 'wrap' }, mapScreen(forMe(), rerender));
   else screen = list();
   clear(app, header(), screen, footer());
   window.scrollTo(0, y);
@@ -62,7 +76,7 @@ function header() {
     h('a', {
       class: `me-link ${location.hash === '#/me' ? 'here' : ''}`,
       href: '#/me',
-      'aria-label': profile.name ? `Your profile, ${profile.name}` : 'Your profile',
+      'aria-label': profile.anonymous ? 'Your profile (anonymous)' : shownName(profile) ? `Your profile, ${shownName(profile)}` : 'Your profile',
       title: 'Your profile',
     }, avatar('sm')),
   );
@@ -77,6 +91,7 @@ function footer() {
 
 function save() {
   device.set('causes', causes);
+  device.set('interests', interests);
   device.set('going', [...going]);
   device.set('profile', profile);
   device.set('photo', photo);
@@ -112,6 +127,7 @@ function card(e: CivicEvent, day: string) {
       h('div', { class: 'row' },
         h('button', { class: `pill ${isGoing ? 'on' : 'hot'}`, onclick: () => toggleGoing(e.id) }, isGoing ? '✅ I’m going' : '🙋 I’m going'),
         h('a', { class: 'pill ghost', href: `#/e/${e.id}` }, 'Details'),
+        donatePill(e),
       ),
     ),
   );
@@ -125,27 +141,15 @@ function toggleGoing(id: string) {
 }
 
 function list() {
-  const items = upcoming(allEvents(), causes, today());
-  const picker = h('div', { class: 'chips', role: 'group', 'aria-label': 'Causes' },
-    ...CAUSES.map((c) =>
-      h('button', {
-        class: `chip ${causes.includes(c.id) ? 'chip-on' : ''}`,
-        'aria-pressed': String(causes.includes(c.id)),
-        onclick: () => {
-          causes = causes.includes(c.id) ? causes.filter((x) => x !== c.id) : [...causes, c.id];
-          save();
-          rerender();
-        },
-      }, c.label),
-    ),
-  );
+  const items = forMe();
+  const picker = causePicker(interests, setInterests);
   const mine = items.filter((u) => going.has(u.event.id));
   return h('main', { class: 'wrap' },
     h('section', { class: 'hero' },
       h('h1', {}, 'Your city is ', h('em', {}, 'speaking out'), '.', h('br'), 'Show up.'),
       h('p', { class: 'lede' }, 'Hearings, comment deadlines and protests in San Francisco, for the causes you care about.'),
       picker,
-      h('p', { class: 'hint' }, causes.length ? `Showing ${items.length} for your causes.` : 'Pick causes above, or browse everything.'),
+      h('p', { class: 'hint' }, interests.length ? `Showing ${items.length} for your picks.` : 'Search causes or places above, or browse everything.'),
     ),
     mine.length ? h('section', {}, h('h2', { class: 'sec' }, '🎉 You’re going'), h('div', { class: 'grid' }, ...mine.map((u) => card(u.event, u.day)))) : '',
     h('section', {},
@@ -220,6 +224,7 @@ function detail(id: string) {
     ),
     h('section', { class: 'panel' }, h('h2', { class: 'sec' }, 'What’s happening'), h('p', {}, e.summary)),
     h('section', { class: 'panel' }, h('h2', { class: 'sec' }, 'How to take part'), h('ul', { class: 'steps' }, ...e.howToJoin.map((s) => h('li', {}, s)))),
+    donatePanel(e),
     e.kind !== 'protest' ? commentBox(e) : '',
     h('section', { class: 'panel src' },
       h('p', {}, 'Source: ', h('a', { href: e.sourceUrl, target: '_blank', rel: 'noopener' }, e.sourceName), e.live ? ' · Found live, not checked by a person.' : ` · Gathered ${formatDay(GATHERED_ON)}.`),
@@ -361,22 +366,28 @@ function me() {
     h('div', { class: 'invite g-host' },
       photoPicker(),
       photoNote ? h('p', { class: 'where', role: 'status' }, photoNote) : '',
-      h('h1', { class: 'invite-title' }, profile.name ? `Hi, ${profile.name}` : 'Your profile'),
+      h('h1', { class: 'invite-title' }, profile.anonymous ? 'You’re anonymous' : profile.name ? `Hi, ${profile.name}` : 'Your profile'),
       h('p', { class: 'where' }, 'Saved only on this device. No account, and nothing here is sent to Claude.'),
     ),
     h('section', { class: 'panel' },
       h('h2', { class: 'sec' }, 'About you'),
+      h('label', { class: 'check' },
+        h('input', {
+          type: 'checkbox', role: 'switch', checked: Boolean(profile.anonymous),
+          onchange: (ev: Event) => { profile = { ...profile, anonymous: (ev.target as HTMLInputElement).checked || undefined }; save(); rerender(); },
+        }),
+        '🕶️ Stay anonymous',
+      ),
+      h('p', { class: 'meta' }, profile.anonymous
+        ? 'On: your name and photo are hidden and left out of drafts. They stay saved on this device for when you turn this off.'
+        : 'Hide your name and photo, and leave your name out of drafted comments. In California you don’t have to give your name to attend a public meeting (Gov. Code § 54953.3).'),
       h('label', { for: 'pf-name' }, 'First name (optional)'), nameInput,
       h('label', { for: 'pf-district' }, 'Supervisor district (optional)'), district,
       h('p', { class: 'meta' }, 'Used to fill “My name is ____ and I live in District ____” in your drafted comments.'),
     ),
     h('section', { class: 'panel' },
       h('h2', { class: 'sec' }, 'Your causes'),
-      h('div', { class: 'chips' }, ...CAUSES.map((c) =>
-        h('button', {
-          class: `chip ${causes.includes(c.id) ? 'chip-on' : ''}`, 'aria-pressed': String(causes.includes(c.id)),
-          onclick: () => { causes = causes.includes(c.id) ? causes.filter((x) => x !== c.id) : [...causes, c.id]; save(); rerender(); },
-        }, c.label))),
+      causePicker(interests, setInterests),
     ),
     h('section', { class: 'panel' },
       h('h2', { class: 'sec' }, `🎉 You’re going (${mine.length})`),
@@ -391,7 +402,7 @@ function me() {
         ? h('div', {},
             h('p', {}, 'Remove your photo, name, district, causes and “I’m going” list from this device? This can’t be undone.'),
             h('div', { class: 'row' },
-              h('button', { class: 'pill hot', onclick: () => { profile = { ...EMPTY_PROFILE }; photo = ''; causes = []; going = new Set(); confirmClear = false; save(); rerender(); } }, 'Yes, clear it'),
+              h('button', { class: 'pill hot', onclick: () => { profile = { ...EMPTY_PROFILE }; photo = ''; causes = []; interests = []; going = new Set(); confirmClear = false; save(); rerender(); } }, 'Yes, clear it'),
               h('button', { class: 'pill ghost', onclick: () => { confirmClear = false; rerender(); } }, 'Cancel'),
             ))
         : h('button', { class: 'pill ghost', onclick: () => { confirmClear = true; rerender(); } }, 'Clear my data…'),
@@ -411,6 +422,7 @@ function wentSection() {
 
 // ---------------- Profile photo (this device only) ----------------
 function avatar(size: 'sm' | 'lg') {
+  if (profile.anonymous) return h('span', { class: `avatar ${size} empty`, 'aria-hidden': 'true' }, '🕶️');
   return photo
     ? h('img', { class: `avatar ${size}`, src: photo, alt: size === 'lg' ? 'Your photo' : '' })
     : h('span', { class: `avatar ${size} empty`, 'aria-hidden': 'true' }, '👤');

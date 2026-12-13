@@ -34,4 +34,16 @@ export interface CivicEvent {
   sourceUrl: string;
   /** True for items found by live search (not checked by a person). */
   live?: boolean;
+  /**
+   * Where to give money, checked by hand. Only for organizers that take donations (never city
+   * bodies, never live-search items). The app only links out: it never handles payments.
+   */
+  donate?: {
+    /** Who gets the money. */
+    to: string;
+    /** Their own donation page (https). */
+    url: string;
+    /** Plain facts: how the money gets there, tax status, who runs the fund. */
+    note: string;
+  };
 }

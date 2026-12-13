@@ -2,6 +2,7 @@
 import { KIND_LABEL } from '../data/types';
 import { formatDay, formatTime } from '../logic/dates';
 import { h } from '../ui/dom';
+import { donateFor } from '../ui/donate';
 import type { Place } from './group';
 import { glyph, KIND_COLOR } from './pins';
 
@@ -33,6 +34,7 @@ export function sheet(place: Place, onClose: () => void): HTMLElement {
             h('p', { class: 'm-meta' }, formatDay(day), e.time ? ` · ${formatTime(e.time)}` : ''),
             h('p', { class: 'm-meta' }, e.location),
             h('p', { class: 'm-src' }, 'Source: ', h('a', { href: e.sourceUrl, rel: 'noopener noreferrer' }, e.sourceName)),
+            donateFor(e) ? h('p', { class: 'm-src' }, h('a', { href: donateFor(e)!.url, target: '_blank', rel: 'noopener noreferrer' }, `💚 Donate to ${donateFor(e)!.to}`)) : null,
           ),
         ),
       ),

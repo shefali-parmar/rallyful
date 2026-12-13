@@ -8,6 +8,8 @@ export interface Profile {
   name: string;
   /** Supervisor district 1–11, or 0 for "not set" */
   district: number;
+  /** Anonymous mode: name and photo are kept on the device but not shown or put in drafts. */
+  anonymous?: boolean;
 }
 
 export const EMPTY_PROFILE: Profile = { name: '', district: 0 };
@@ -20,8 +22,11 @@ export function cleanProfile(v: unknown): Profile {
   const r = v as Record<string, unknown>;
   const name = typeof r.name === 'string' ? cleanName(r.name) : '';
   const district = typeof r.district === 'number' && DISTRICTS.includes(r.district) ? r.district : 0;
-  return { name, district };
+  return r.anonymous === true ? { name, district, anonymous: true } : { name, district };
 }
+
+/** The name to show or use: none in anonymous mode. */
+export const shownName = (p: Profile): string => (p.anonymous ? '' : p.name);
 
 /** Trim, collapse spaces, drop control characters and underscores, cap the length. */
 export function cleanName(s: string): string {
@@ -32,10 +37,14 @@ export function cleanName(s: string): string {
     .slice(0, MAX_NAME);
 }
 
-/** Put the user's name and district into a draft's "____" blanks, if they set them. */
+/**
+ * Put the user's name and district into a draft's "____" blanks, if they set them.
+ * In anonymous mode the "My name is ____ and" part is dropped instead.
+ */
 export function fillBlanks(text: string, p: Profile): string {
   let out = text;
-  if (p.name) out = out.replace(/(name is )_{2,}/i, (_m, pre: string) => pre + p.name);
+  if (p.anonymous) out = out.replace(/\bmy name is _{2,}(?: and)? *(\w)?/i, (_m, next?: string) => (next ? next.toUpperCase() : ''));
+  else if (p.name) out = out.replace(/(name is )_{2,}/i, (_m, pre: string) => pre + p.name);
   if (p.district) out = out.replace(/(District )_{2,}/i, (_m, pre: string) => pre + String(p.district));
   return out;
 }

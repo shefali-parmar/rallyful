@@ -9,6 +9,13 @@ const COMMITTEE_RULES = [
   'In the room: no signs, no cheering or booing, phones silent.',
 ];
 
+/** Checked Dec 12, 2026 on indivisiblesf.org/donate. */
+const INDIVISIBLE_SF_DONATE = {
+  to: 'Indivisible SF',
+  url: 'https://indivisiblesf.org/donate',
+  note: 'Volunteer-run. Their page offers ActBlue, which passes the money on through Indivisible National. Not tax-deductible.',
+};
+
 export const EVENTS: CivicEvent[] = [
   {
     id: 'jacky-liang-day',
@@ -25,6 +32,11 @@ export const EVENTS: CivicEvent[] = [
     status: 'confirmed',
     sourceName: 'KRON4',
     sourceUrl: 'https://www.kron4.com/news/bay-area/bay-area-joins-nationwide-rallies-over-jacky-liangs-death-heres-a-list-of-local-memorials',
+    donate: {
+      to: 'Jacky Liang’s family',
+      url: 'https://www.gofundme.com/f/help-liang-jiecais-family-after-the-brutal-brooklyn-subway',
+      note: 'A GoFundMe started by his cousin, Jiming (Jimmy) Wu, for funeral costs and his family. It is not run by the rally organizers.',
+    },
   },
   {
     id: 'indivisible-saturday',
@@ -40,6 +52,7 @@ export const EVENTS: CivicEvent[] = [
     status: 'recurring',
     sourceName: 'Indivisible SF',
     sourceUrl: 'https://indivisiblesf.org',
+    donate: INDIVISIBLE_SF_DONATE,
   },
   {
     id: 'indivisible-tuesday',
@@ -55,6 +68,7 @@ export const EVENTS: CivicEvent[] = [
     status: 'recurring',
     sourceName: 'Indivisible SF',
     sourceUrl: 'https://indivisiblesf.org',
+    donate: INDIVISIBLE_SF_DONATE,
   },
   {
     id: 'bos-lab-zoning',
